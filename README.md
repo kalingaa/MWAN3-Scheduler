@@ -2,7 +2,9 @@
 
 OpenWrt 25.12 • LuCI • GPL-3.0-only
 
-**0.1.0 is a simulation preview.** It never applies routing decisions, reloads MWAN3, or changes connection tracking. A scheduled rule continues to operate normally on the actual router. Do not rely on the preview for access control or metered links.
+**0.1.0 is an unreleased simulation preview.** It never applies routing decisions, reloads MWAN3, or changes connection tracking. A scheduled rule continues to operate normally on the actual router. Do not rely on the preview for access control or metered links.
+
+[Development and releases](CONTRIBUTING.md) · [Change history](CHANGELOG.md) · [Testing and architecture](docs/testing.md) · [License](LICENSE)
 
 ## Try a schedule
 
