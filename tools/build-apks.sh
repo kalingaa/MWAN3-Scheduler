@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+set -eu
+cd "$(dirname "$0")/.."
+export PATH="${SDK:?Set SDK to the extracted OpenWrt SDK}/staging_dir/host/bin:$PATH"
+export STAGING_DIR_HOST="$SDK/staging_dir/host"
+mkdir -p dist
+stage=$(mktemp -d)
+for pkg in mwan3-scheduler luci-app-mwan3-scheduler; do
+	root="$stage/$pkg"
+	mkdir "$root"
+	cp -R "$pkg/root/." "$root/"
+	if [ "$pkg" = mwan3-scheduler ]; then
+		deps="mwan3 rpcd"
+	else
+		deps="luci-base luci-app-mwan3 mwan3-scheduler"
+		cp -R "$pkg/htdocs" "$root/www"
+	fi
+	find "$root" -type d -exec chmod 755 {} +
+	find "$root" -type f -exec chmod 644 {} +
+	if [ "$pkg" = mwan3-scheduler ]; then
+		chmod 755 "$root/usr/libexec/rpcd/mwan3_scheduler"
+	fi
+	out="dist/$pkg-0.1.0-r1.apk"
+	fakeroot sh -ec 'chown -R 0:0 "$1"; shift; exec apk mkpkg "$@"' sh "$root" \
+		-I "name:$pkg" -I version:0.1.0-r1 -I arch:noarch -I license:GPL-3.0-only \
+		-I "description:MWAN3 rule schedule simulation" -I "depends:$deps" -F "$root" -o "$out"
+	apk --allow-untrusted verify "$out"
+done
+cd dist
+sha256sum *-0.1.0-r1.apk > SHA256SUMS

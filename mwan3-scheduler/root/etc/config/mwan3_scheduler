@@ -1,0 +1,2 @@
+config settings 'global'
+	option preview '1'

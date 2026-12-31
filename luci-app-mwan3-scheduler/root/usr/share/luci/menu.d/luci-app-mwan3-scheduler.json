@@ -1,0 +1,8 @@
+{
+  "admin/network/mwan3/scheduler": {
+    "title": "Scheduler",
+    "order": 60,
+    "action": { "type": "view", "path": "mwan3/scheduler" },
+    "depends": { "acl": ["luci-app-mwan3-scheduler"] }
+  }
+}
