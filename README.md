@@ -2,7 +2,9 @@
 
 OpenWrt 25.12 • LuCI • GPL-3.0-only
 
-**0.3.0 is an experimental build.** Schedules default to preview. Rule and WAN scheduling have independent controls. WAN scheduling defaults to off. Do not rely on the preview for access control or metered links.
+**[Download v0.3.0](https://github.com/kalingaa/MWAN3-Scheduler/releases/tag/v0.3.0)** · [Installation](#installation) · [Enable live rules](#opt-in-to-live-scheduling)
+
+Schedule selected MWAN3 rules and WAN connections by weekday and router time. Rules start in preview mode and require a one-time UCI opt-in per rule. WAN scheduling has a separate switch and starts off. Use this for routing preferences, not access control or enforcing usage limits.
 
 [Development and releases](CONTRIBUTING.md) · [Change history](CHANGELOG.md) · [Testing and architecture](docs/testing.md) · [License](LICENSE)
 
@@ -46,20 +48,24 @@ config schedule
 Run from the repository root with Node.js 20+ and an extracted Linux OpenWrt 25.12 SDK:
 
 ```sh
-node --test tests/scheduler.test.cjs
+node --test tests/*.test.cjs
 SDK=/absolute/path/to/sdk sh tools/build-apks.sh
 (cd dist && sha256sum -c SHA256SUMS)
 ```
 
 The local builder uses the SDK's apk and fakeroot directly. It creates unsigned noarch test packages in dist. Package Makefiles are also provided for OpenWrt build trees. No signing key is included.
 
-## Lab installation
+## Installation
 
-Use a disposable OpenWrt 25.12 instance with working LuCI, rpcd, mwan3 and luci-app-mwan3. Copy both locally built packages into /tmp and verify their hashes against your build. Only for your own verified unsigned packages:
+Tested on OpenWrt 25.12.7 with MWAN3 2.12.0-r3 and iptables-nft. Start with working LuCI, rpcd, mwan3 and luci-app-mwan3. Back up your configuration and keep local management access. Copy both APKs and SHA256SUMS from the same release to /tmp. These noarch packages are unsigned. Check the source and trust the publisher before installing. The checksums detect corruption. Restarting rpcd can end your LuCI session.
 
 ```sh
-apk add --allow-untrusted /tmp/mwan3-scheduler-0.3.0-r1.apk /tmp/luci-app-mwan3-scheduler-0.3.0-r1.apk
+cd /tmp
+sha256sum -c SHA256SUMS || exit 1
+apk add --allow-untrusted ./mwan3-scheduler-0.3.0-r1.apk ./luci-app-mwan3-scheduler-0.3.0-r1.apk || exit 1
 /etc/init.d/rpcd restart
+/etc/init.d/mwan3-scheduler enable
+/etc/init.d/mwan3-scheduler running || /etc/init.d/mwan3-scheduler start
 ubus call mwan3_scheduler clock
 ```
 
@@ -72,14 +78,17 @@ Use a unique named IPv4 source host rule with all protocols, no other filters, n
 ```sh
 uci add_list mwan3_scheduler.global.live_rule=Office
 uci commit mwan3_scheduler
-/etc/init.d/mwan3-scheduler enable
-/etc/init.d/mwan3-scheduler start
+sleep 16
 ubus call mwan3_scheduler clock
 ```
 
 Refresh LuCI. Runtime reports the worker's last decision. Eligible means normal matching. Skipping means new connections continue to later rules. Unsupported, Unmatched and No report require investigation. Other rows remain preview only. The rule master controls rule enforcement and preview independently of the WAN switch. A rule name reused later inherits its opt-in, so remove it before repurposing a name.
 
-To revert, untick scheduling and Save & Apply, or stop and disable the worker before removing packages.
+## Upgrade and rollback
+
+If both 0.3.0-r1 packages are already installed from the verified trial, no reinstall is required. For an upgrade from a previous build, save /etc/config/mwan3_scheduler off the router, keep the old APK pair, install both new packages together and compare saved schedules and Runtime. Existing live selections can take effect immediately.
+
+To revert, turn off both scheduling switches and use Save & Apply. Confirm WAN connectivity and the original rules before removal. Omit the Office lines unless you opted in that example.
 
 ```sh
 /etc/init.d/mwan3-scheduler stop

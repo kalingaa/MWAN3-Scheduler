@@ -1,5 +1,11 @@
 # Design and verification
 
+## First release verification
+
+On the BPI-R4 running OpenWrt 25.12.7, the 0.2.0-r1 to 0.3.0-r1 upgrade preserved the scheduler configuration and existing MWAN3 rule chain. At midnight two live rules switched to Skipping and the running ipset contained both sources. A scheduled WAN subsequently connected and MWAN3 reported it online. The reverse transitions were exercised in the VM. No hardware outage was induced for testing.
+
+The first release promotes the tested APK pair. The package inputs match the release tree and the installed worker, init script, RPC, LuCI scripts, menu and ACL matched the corresponding source hashes. Both APKs passed apk verification. Verify checksums against the release before installation.
+
 ## Data flow
 
 The LuCI view reads named rules from mwan3 in UCI order and joins schedules by rule name. The clock RPC reads the router's ISO weekday, local time, date and offset in one call. The browser evaluates weekly periods and refreshes every 15 seconds. The preview cannot determine the actual WAN of a connection. Rule order, other matches, stickiness and WAN health still matter.
