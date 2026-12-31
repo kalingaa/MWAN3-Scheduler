@@ -11,6 +11,17 @@ const cfg = 'mwan3_scheduler';
 const clock = rpc.declare({ object: cfg, method: 'clock' });
 const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
+// Translate worker states only at the display boundary. Keep RPC and log
+// values stable for monitoring, and leave diagnostic messages intact.
+function ruleStatus(value) {
+	switch (value) {
+	case 'Eligible': return 'Active';
+	case 'Skipping': return 'Inactive';
+	case 'Unchanged': return 'Unmanaged';
+	default: return value;
+	}
+}
+
 function label(n) {
 	if (n == null) return '—';
 	return days[Math.floor(n / 1440)] + ' ' +
@@ -126,12 +137,12 @@ return view.extend({
 					row.dirty = true;
 					refresh();
 				};
-				let state = 'Unchanged', next = '—';
+				let state = row.wan ? 'Unchanged' : 'Unmanaged', next = '—';
 				if (enabled && toggle.checked) {
 					try {
 						if (!current || !row.windows.length) throw Error();
 						const result = engine.evaluate(row.windows, current.day, current.time);
-						state = row.wan ? (result.on ? 'Connect' : 'Disconnect') : (result.on ? 'Eligible' : 'Skip');
+						state = row.wan ? (result.on ? 'Connect' : 'Disconnect') : (result.on ? 'Active' : 'Inactive');
 						next = label(result.next);
 					} catch (e) { state = 'Unavailable'; }
 				}
@@ -141,7 +152,8 @@ return view.extend({
 				});
 				const edit = locked ? 'Protected' : button('Edit', () => editor(row, refresh));
 				const cells = [row.name + (row.dirty ? ' *' : ''), row.wan ? (row.rule.family === 'ipv6' ? 'IPv6' : 'IPv4') : row.rule.use_policy || '—', toggle,
-					summary.length ? summary : '—', state, next, row.wan || live.includes(row.name) ? report || 'No report' : 'Preview only', edit];
+					summary.length ? summary : '—', state, next, row.wan ? report || 'No report' :
+						live.includes(row.name) ? ruleStatus(report) || 'No report' : 'Preview only', edit];
 				// LuCI interprets bare strings as HTML. Array children are text or nodes.
 				(row.wan ? wanBody : body).appendChild(E('tr', { class:'tr' }, cells.map(v =>
 					E('td', { class:'td' }, Array.isArray(v) ? v : [v]))));
@@ -163,6 +175,7 @@ return view.extend({
 					body
 				])
 			]),
+			E('p', {}, 'Active rules can match new connections. Inactive rules let new connections continue to later rules. Unmanaged rules follow MWAN3 normally.'),
 			E('p', {}, 'Catch-all and anonymous rules are protected. * Unsaved edit. Use Save & Apply to persist schedules.'),
 			E('h3', {}, 'WAN interfaces'),
 			E('p', {}, 'Set connected hours. Outside those hours OpenWrt disconnects the interface, ending sessions on it. A disconnect requires another online WAN. Enabling a schedule can bring a manually stopped WAN online.'),

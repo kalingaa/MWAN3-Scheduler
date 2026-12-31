@@ -51,7 +51,9 @@ async function run() {
 			};
 			const base = {extend: o => o};
 			const engine = Function('baseclass', engineSource)(base);
-			const rpc = {declare: () => async () => ({day:1,time:'09:00',zone:'+0000',date:'2026-01-05',runtime:{'wan:TestWAN':'Down'}})};
+			window.clockData = {day:1,time:'09:00',zone:'+0000',date:'2026-01-05',runtime:{'wan:TestWAN':'Down'}};
+			window.mockConfig = store;
+			const rpc = {declare: () => async () => window.clockData};
 			window.mount = async () => {
 				window.view = Function('view','rpc','engine','uci','ui','E','poll',viewSource)(
 					base,rpc,engine,uci,ui,E,{add(){}});
@@ -74,13 +76,28 @@ async function run() {
 		await toggle.click();
 		await page.locator('aside input[type=text]').last().fill('00:00');
 		await page.getByText('Use schedule',{exact:true}).click();
-		assert.equal(await row.locator('td').nth(4).innerText(),'Eligible');
+		const preview = row.locator('td').nth(4), runtime = row.locator('td').nth(6);
+		assert.equal(await preview.innerText(),'Active');
+		assert.equal(await runtime.innerText(),'Preview only');
 		await page.evaluate(async () => { await view.handleSave(); await mount(); });
+		for (const [time, raw, expected] of [['09:00','Eligible','Active'], ['00:00','Skipping','Inactive'],
+			['00:00','Unchanged','Unmanaged'], ['09:00','Unmatched','Unmatched']]) {
+			await page.evaluate(async ([time, raw]) => {
+				const name = view.rows.find(r => !r.locked).name;
+				mockConfig.global.live_rule = [name];
+				clockData.runtime[name] = raw;
+				clockData.time = time;
+				await mount();
+			}, [time, raw]);
+			assert.equal(await runtime.innerText(), expected);
+			assert.equal(await preview.innerText(), time === '00:00' ? 'Inactive' : 'Active');
+		}
 		assert.equal(await toggle.isChecked(),true);
 		await toggle.click();
 		await page.evaluate(async () => { await view.handleSave(); await mount(); });
 		assert.equal(await toggle.isChecked(),false);
 		assert.match(await row.innerText(),/09:00–00:00/);
+		assert.equal(await preview.innerText(),'Unmanaged');
 		const wan = page.getByLabel('Schedule WAN TestWAN');
 		const master = page.getByLabel('Enable WAN scheduling');
 		assert.equal(await master.isChecked(),false);
