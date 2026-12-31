@@ -2,7 +2,7 @@
 
 OpenWrt 25.12 • LuCI • GPL-3.0-only
 
-**[Download v0.3.0](https://github.com/kalingaa/MWAN3-Scheduler/releases/tag/v0.3.0)** · [Installation](#installation) · [Enable live rules](#opt-in-to-live-scheduling)
+**[Download v0.3.1](https://github.com/kalingaa/MWAN3-Scheduler/releases/tag/v0.3.1)** · [Installation](#installation) · [Enable live rules](#opt-in-to-live-scheduling)
 
 Schedule selected MWAN3 rules and WAN connections by weekday and router time. Rules start in preview mode and require a one-time UCI opt-in per rule. WAN scheduling has a separate switch and starts off. Use this for routing preferences, not access control or enforcing usage limits.
 
@@ -13,7 +13,7 @@ Schedule selected MWAN3 rules and WAN connections by weekday and router time. Ru
 Open **Network → MultiWAN Manager → Scheduler** with an administrator account.
 Rules appear in MWAN3 order. Edit a named rule, select weekdays and enter 09:00 to 17:00. Choose **Use schedule**, then **Save & Apply**. LuCI applies all pending changes, so check for unrelated edits first.
 
-- Eligible means the rule would participate in normal matching. Skip means evaluation would continue with the next rule. Unchanged rules keep their ordinary behavior.
+- **Active** means the rule can match new connections. **Inactive** means new connections continue to later rules. **Unmanaged** means the scheduler leaves normal MWAN3 behaviour in place.
 - Start is inclusive and end exclusive. A Friday 22:00–06:00 window ends on Saturday. Overlapping windows combine. Equal endpoints are invalid.
 - The clock comes from the router, refreshed every 15 seconds. Next change shows the next weekly wall-clock boundary, without predicting DST adjustments.
 - Untick a schedule to retain its periods. Turning off the master switch restores ordinary matching for all live rows. Anonymous and catch-all rules are protected.
@@ -62,7 +62,7 @@ Tested on OpenWrt 25.12.7 with MWAN3 2.12.0-r3 and iptables-nft. Start with work
 ```sh
 cd /tmp
 sha256sum -c SHA256SUMS || exit 1
-apk add --allow-untrusted ./mwan3-scheduler-0.3.0-r1.apk ./luci-app-mwan3-scheduler-0.3.0-r1.apk || exit 1
+apk add --allow-untrusted ./mwan3-scheduler-0.3.1-r1.apk ./luci-app-mwan3-scheduler-0.3.1-r1.apk || exit 1
 /etc/init.d/rpcd restart
 /etc/init.d/mwan3-scheduler enable
 /etc/init.d/mwan3-scheduler running || /etc/init.d/mwan3-scheduler start
@@ -82,11 +82,11 @@ sleep 16
 ubus call mwan3_scheduler clock
 ```
 
-Refresh LuCI. Runtime reports the worker's last decision. Eligible means normal matching. Skipping means new connections continue to later rules. Unsupported, Unmatched and No report require investigation. Other rows remain preview only. The rule master controls rule enforcement and preview independently of the WAN switch. A rule name reused later inherits its opt-in, so remove it before repurposing a name.
+Refresh LuCI. Runtime reports the worker's last decision. The underlying clock RPC and logs retain Eligible, Skipping and Unchanged for compatibility. Unsupported, Unmatched and No report require investigation. Other rows remain preview only. The rule master controls rule enforcement and preview independently of the WAN switch. A rule name reused later inherits its opt-in, so remove it before repurposing a name.
 
 ## Upgrade and rollback
 
-If both 0.3.0-r1 packages are already installed from the verified trial, no reinstall is required. For an upgrade from a previous build, save /etc/config/mwan3_scheduler off the router, keep the old APK pair, install both new packages together and compare saved schedules and Runtime. Existing live selections can take effect immediately.
+Upgrading from 0.3.0 only changes the rule labels in LuCI. No schedule migration is required. For an upgrade from a previous build, save /etc/config/mwan3_scheduler off the router, keep the old APK pair, install both new packages together and compare saved schedules and Runtime. Existing live selections can take effect immediately.
 
 To revert, turn off both scheduling switches and use Save & Apply. Confirm WAN connectivity and the original rules before removal. Omit the Office lines unless you opted in that example.
 
