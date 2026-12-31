@@ -72,6 +72,7 @@ async function run() {
 		await page.getByText('Cancel',{exact:true}).click();
 		assert.equal(await toggle.isChecked(),false);
 		await toggle.click();
+		await page.locator('aside input[type=text]').last().fill('00:00');
 		await page.getByText('Use schedule',{exact:true}).click();
 		assert.equal(await row.locator('td').nth(4).innerText(),'Eligible');
 		await page.evaluate(async () => { await view.handleSave(); await mount(); });
@@ -79,7 +80,7 @@ async function run() {
 		await toggle.click();
 		await page.evaluate(async () => { await view.handleSave(); await mount(); });
 		assert.equal(await toggle.isChecked(),false);
-		assert.match(await row.innerText(),/09:00/);
+		assert.match(await row.innerText(),/09:00–00:00/);
 		console.log('PASS: %d ordered rules, %d editable. Cancel, save, reopen and disable passed.',rules.length,await editable.count());
 	} finally { await browser.close(); }
 }

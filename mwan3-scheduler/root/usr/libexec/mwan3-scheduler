@@ -1,0 +1,102 @@
+#!/usr/bin/ucode
+// SPDX-License-Identifier: GPL-3.0-only
+import { cursor } from 'uci';
+import { popen, readfile, writefile } from 'fs';
+
+// Evaluate the union in router wall time. Invalid input restores baseline.
+function skip(windows, now) {
+	if (type(windows) != 'array' || !length(windows) || now.year < 2025) return false;
+	let today = now.wday || 7, yesterday = today == 1 ? 7 : today - 1;
+	let time = sprintf('%02d:%02d', now.hour, now.min);
+	for (let w in windows) {
+		if (!match(w, /^[1-7]+\/([01][0-9]|2[0-3]):[0-5][0-9]\/([01][0-9]|2[0-3]):[0-5][0-9]$/)) return false;
+		let p = split(w, '/'), a = p[1], b = p[2];
+		let start = index(p[0], '' + today) >= 0;
+		if (a == b) return false;
+		if (a < b ? start && time >= a && time < b :
+		    (start && time >= a) || (index(p[0], '' + yesterday) >= 0 && time < b)) return false;
+	}
+	return true;
+}
+
+function run(cmd, data) {
+	let f = popen(cmd, data ? 'w' : 'r');
+	if (!f) die(cmd);
+	let result = data ? f.write(data) : f.read('all');
+	if (f.close() != 0) die(cmd);
+	return result;
+}
+
+let c = cursor('/etc/config', '/var/run/mwan3-scheduler');
+let cfg = c.get_all('mwan3_scheduler') || {}, g = cfg.global || {};
+let allowed = g.preview == '1' && ARGV[0] != 'stop' && type(g.live_rule) == 'array' ? g.live_rule : [];
+let now = localtime(), wanted = {}, status = {};
+let rules = c.get_all('mwan3') || {};
+
+// Reconstruct only the supported IPv4 host shape. Never execute config text.
+// Require one unambiguous source and one schedule, even across policy names.
+for (let name in allowed) {
+	if (!match(name, /^[A-Za-z0-9_]+$/)) continue;
+	let r = rules[name], count = 0, schedule = null;
+	status[name] = 'Unsupported';
+	if (!r || r['.type'] != 'rule' || r['.anonymous'] || (r.proto && r.proto != 'all') ||
+	    (r.sticky && r.sticky != '0') || r.enabled == '0' || r.family == 'ipv6' ||
+	    r.dest_ip || r.dest_port || r.src_port || r.src_iface || r.ipset ||
+	    !match(r.src_ip || '', /^[0-9]{1,3}(\.[0-9]{1,3}){3}(\/32)?$/) ||
+	    !match(r.use_policy || '', /^[A-Za-z0-9_]+$/)) continue;
+	let ip = split(r.src_ip, '/')[0];
+	for (let k, v in rules)
+		if (v['.type'] == 'rule' && split(v.src_ip || '', '/')[0] == ip &&
+		    !v.dest_ip && !v.dest_port && !v.src_port && (!v.proto || v.proto == 'all')) count++;
+	if (count != 1) continue;
+	count = 0;
+	for (let k, v in cfg)
+		if (v['.type'] == 'schedule' && v.rule == name) { schedule = v; count++; }
+	if (count != 1 || schedule.enabled != '1') { status[name] = 'Unchanged'; continue; }
+	let spec = '-s ' + ip + '/32 -m mark --mark 0x0/0x3f00 -j mwan3_policy_' + r.use_policy;
+	wanted[spec] = { ip, name, off: skip(schedule.window, now) };
+	status[name] = 'Unmatched';
+}
+
+// Compare the exact running rule, including its mark mask. Delete by full
+// specification and insert at the same position in one nft transaction.
+// Reconcile stale guards on disable, rename, service stop or MWAN3 rebuild.
+let guard = ' -m set ! --match-set mws_skip_v4 src';
+let lines = split(trim(run('iptables -t mangle -S mwan3_rules')), '\n');
+let changes = [], leases = [], seen = {};
+for (let line in lines) {
+	let spec = replace(substr(line, 15), guard, '');
+	seen[spec] = (seen[spec] || 0) + 1;
+}
+let pos = 0;
+for (let line in lines) {
+	if (index(line, '-A mwan3_rules ') != 0) continue;
+	pos++;
+	let old = substr(line, 15), spec = replace(old, guard, '');
+	if (!match(spec, /^-s [0-9.]+\/32 -m mark --mark 0x0\/0x3f00 -j mwan3_policy_[A-Za-z0-9_]+$/)) continue;
+	let item = seen[spec] == 1 ? wanted[spec] : null;
+	let next = spec;
+	if (item) {
+		status[item.name] = item.off ? 'Skipping' : 'Eligible';
+		if (item.off) {
+			next = replace(spec, ' -j ', guard + ' -j ');
+			push(leases, 'add mws_skip_v4 ' + item.ip + ' timeout 45');
+		}
+	}
+	if (old != next) {
+		push(changes, '-D mwan3_rules ' + old);
+		push(changes, '-I mwan3_rules ' + pos + ' ' + next);
+	}
+}
+// A dead worker cannot leave a host skipped indefinitely. Empty sets make
+// the negated match true. Existing connection marks are never cleared.
+if (length(leases))
+	run('ipset -exist restore', 'create mws_skip_v4 hash:ip timeout 45\n' + join('\n', leases) + '\n');
+if (length(changes))
+	run('iptables-restore --noflush', '*mangle\n' + join('\n', changes) + '\nCOMMIT\n');
+writefile('/var/run/mwan3-scheduler/heartbeat', '' + time());
+let state = sprintf('%J', status);
+if (readfile('/var/run/mwan3-scheduler/state') != state) {
+	writefile('/var/run/mwan3-scheduler/state', state);
+	system('logger -t mwan3-scheduler < /var/run/mwan3-scheduler/state');
+}

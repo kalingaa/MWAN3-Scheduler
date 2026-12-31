@@ -6,6 +6,19 @@ The LuCI view reads named rules from mwan3 in UCI order and joins schedules by r
 
 The editor stages changes in memory. Save writes only mwan3_scheduler via LuCI's pending UCI transaction. Save & Apply uses LuCI's shared apply mechanism. Review unrelated pending changes first. Disabling a row retains its windows. New schedule sections receive permanent IDs after saving.
 
+## Live trial on OpenWrt 25.12.7 (0.2.0-r1)
+
+The procd worker compares exact iptables-nft specifications. Outside the window it replaces each selected jump in place with the same jump guarded by a negated source ipset lookup. A single noflush transaction deletes by specification and inserts at the previous position. Only changed rule counters reset. The worker never commits MWAN3 settings or clears connection marks. Keep other rule edits separate from transitions because a simultaneous reorder can invalidate positions.
+
+The worker refreshes 45-second skips every 15 seconds. On worker failure the guard becomes inert after expiry. Stopping the service normally removes guards. A chain rebuild can briefly restore ordinary matching until reconciliation. Allow for clock synchronization at boot. Runtime is a recent decision, not a probe of the WAN used by a client.
+
+Verified in disposable x86-64 QEMU with synthetic rules and kernel 6.12.122.
+
+- Compared the original chain with the chain after stopping the service byte for byte. Verified membership expiry without refresh and reapplication after recreating the chain with two adjacent source rules.
+- Bound fresh ICMP probes to a test source. The host rule counted traffic inside the window. Outside, its counter stayed zero and the fallback counter increased.
+- Injected wall times into a temporary worker copy for a daily 07:00–00:00 schedule. Expected eligible at 23:59, skipping at 00:00 and 06:59, eligible at 07:00.
+- Downgraded to the preview APKs and upgraded again. Confirmed scheduler preferences were identical.
+
 ## Repeatable local checks
 
 Run from the repository root with Node 20+:

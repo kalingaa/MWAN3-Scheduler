@@ -35,15 +35,15 @@ function editor(row, refresh) {
 			box.appendChild(E('label', { style:'margin-right:1em' }, [input, ' ' + day]));
 		});
 		box.appendChild(E('div', { style:'margin-top:1em' }, [
-			E('input', { type:'time', value:from }), ' to ',
-			E('input', { type:'time', value:to }), ' ',
+			E('input', { type:'text', placeholder:'HH:MM', maxlength:5, style:'width:7em', value:from }), ' to ',
+			E('input', { type:'text', placeholder:'HH:MM', maxlength:5, style:'width:7em', value:to }), ' ',
 			button('Remove', () => box.remove())
 		]));
 		periods.appendChild(box);
 	}
 	(row.windows.length ? row.windows : ['12345/09:00/17:00']).forEach(add);
 	ui.showModal('Schedule · ' + row.name, [
-		E('p', {}, 'Select start days in router time. An earlier end time means the following day. Outside these periods, evaluation continues with the next rule.'),
+		E('p', {}, 'Use 24-hour router time (HH:MM). Midnight is 00:00. Select start days. An earlier end time means the following day. Outside these periods, evaluation continues with the next rule.'),
 		periods, button('+ Add period', () => add('12345/09:00/17:00')), error,
 		E('div', { class:'right' }, [
 			button('Cancel', () => ui.hideModal()), ' ',
@@ -51,7 +51,7 @@ function editor(row, refresh) {
 				try {
 					const values = Array.from(periods.children, box => {
 						const selected = Array.from(box.querySelectorAll('input:checked'), e => e.value).join('');
-						const times = Array.from(box.querySelectorAll('input[type=time]'), e => e.value);
+						const times = Array.from(box.querySelectorAll('input[type=text]'), e => e.value);
 						return [selected, ...times].join('/');
 					});
 					if (!values.length) throw Error('Add a period or disable scheduling in the table.');
@@ -91,6 +91,7 @@ return view.extend({
 		});
 		const info = E('p');
 		const body = E('tbody');
+		const live = [].concat(uci.get(cfg, 'global', 'live_rule') || []);
 		const master = E('input', { type:'checkbox' });
 		master.checked = uci.get(cfg, 'global', 'preview') !== '0';
 		this.master = master;
@@ -125,7 +126,7 @@ return view.extend({
 				});
 				const edit = row.locked ? 'Protected' : button('Edit', () => editor(row, refresh));
 				const cells = [row.name + (row.dirty ? ' *' : ''), row.rule.use_policy || '—', toggle,
-					summary.length ? summary : '—', state, next, edit];
+					summary.length ? summary : '—', state, next, live.includes(row.name) ? current?.runtime?.[row.name] || 'No report' : 'Preview only', edit];
 				// LuCI interprets bare strings as HTML. Array children are text or nodes.
 				body.appendChild(E('tr', { class:'tr' }, cells.map(v =>
 					E('td', { class:'td' }, Array.isArray(v) ? v : [v]))));
@@ -135,11 +136,11 @@ return view.extend({
 		this.refresh = refresh;
 		refresh();
 		poll.add(() => clock().then(v => { current = v; }, () => { current = null; }).then(refresh), 15);
-		const headers = ['Rule','Policy','Schedule','Periods','Preview','Next change','Edit'];
+		const headers = ['Rule','Policy','Schedule','Periods','Preview','Next change','Runtime','Edit'];
 		return E('div', {}, [
 			E('h2', {}, 'MWAN3 Scheduler'),
-			E('p', { class:'alert-message notice' }, 'Simulation only. Saving schedules does not change routing. Eligible rules still depend on traffic matching and rule order.'),
-			E('label', {}, [master, ' Enable schedule preview']),
+			E('p', { class:'alert-message notice' }, live.length ? 'Live scheduling is configured for selected rules. Runtime shows the last worker report. Changes take effect after Save & Apply. Turning scheduling off restores normal matching.' : 'Simulation only. Saving schedules does not change routing.'),
+			E('label', {}, [master, live.length ? ' Enable scheduling and preview' : ' Enable schedule preview']),
 			info,
 			E('div', { style:'overflow-x:auto' }, [
 				E('table', { class:'table' }, [

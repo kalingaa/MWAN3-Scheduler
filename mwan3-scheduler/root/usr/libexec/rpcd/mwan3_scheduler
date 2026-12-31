@@ -4,6 +4,13 @@
 # No UCI values or caller arguments are passed to the shell as commands.
 case "$1:$2" in
 	list:*) echo '{"clock":{}}' ;;
-	call:clock) date '+{"day":%u,"time":"%H:%M","zone":"%z","date":"%Y-%m-%d"}' ;;
+	call:clock)
+		dir=/var/run/mwan3-scheduler
+		report='{}'
+		if [ -s "$dir/state" ] && [ -s "$dir/heartbeat" ] &&
+		   [ "$(( $(date +%s) - $(cat "$dir/heartbeat") ))" -lt 45 ]; then
+			report=$(cat "$dir/state")
+		fi
+		date "+{\"day\":%u,\"time\":\"%H:%M\",\"zone\":\"%z\",\"date\":\"%Y-%m-%d\",\"runtime\":$report}" ;;
 	*) exit 1 ;;
 esac

@@ -24,7 +24,7 @@ for pkg in mwan3-scheduler luci-app-mwan3-scheduler; do
 	mkdir "$root"
 	cp -R "$pkg/root/." "$root/"
 	if [ "$pkg" = mwan3-scheduler ]; then
-		deps="mwan3 rpcd"
+		deps="mwan3 rpcd ipset iptables-nft ucode ucode-mod-uci ucode-mod-fs"
 	else
 		deps="luci-base luci-app-mwan3 mwan3-scheduler"
 		cp -R "$pkg/htdocs" "$root/www"
@@ -32,13 +32,13 @@ for pkg in mwan3-scheduler luci-app-mwan3-scheduler; do
 	find "$root" -type d -exec chmod 755 {} +
 	find "$root" -type f -exec chmod 644 {} +
 	if [ "$pkg" = mwan3-scheduler ]; then
-		chmod 755 "$root/usr/libexec/rpcd/mwan3_scheduler"
+		chmod 755 "$root/etc/init.d/mwan3-scheduler" "$root/usr/libexec/mwan3-scheduler" "$root/usr/libexec/rpcd/mwan3_scheduler"
 	fi
 	out="dist/$pkg-$version.apk"
 	# Scope simulated root ownership to the staged files and APK builder.
 	fakeroot sh -ec 'chown -R 0:0 "$1"; shift; exec apk mkpkg "$@"' sh "$root" \
 		-I "name:$pkg" -I "version:$version" -I arch:noarch -I license:GPL-3.0-only \
-		-I "description:MWAN3 rule schedule simulation" -I "depends:$deps" -F "$root" -o "$out"
+		-I "description:MWAN3 rule scheduling" -I "depends:$deps" -F "$root" -o "$out"
 	apk --allow-untrusted verify "$out"
 done
 cd dist
