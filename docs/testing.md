@@ -37,3 +37,15 @@ Use a local SSH alias for router. Never run private rule checks on hosted CI. Th
 6. Upgrade the package pair when a previous release exists. Verify retained settings. Remove both packages, check MWAN3 again and restore the VM snapshot if needed.
 
 Record only sanitized evidence. A successful simulation does not authorize or validate traffic enforcement.
+
+## Lab results for 0.1.0-r1
+
+Tested the unsigned noarch packages in QEMU on the official OpenWrt 25.12.7 x86-64 ext4 image (kernel 6.12.122, 512 MiB RAM), with mwan3 2.12.0-r3 and luci-app-mwan3 26.363.61380~1d5ca2b. The guest used two virtual NICs and synthetic rules. This does not establish hardware compatibility or real WAN failover behavior.
+
+- LuCI displayed Office, https, default_rule_v4 and default_rule_v6 in UCI order. Both default rules were protected.
+- Saved Monday–Friday 09:00–17:00 and Friday 22:00–06:00. A second Save & Apply changed the end to 06:30 without duplicating the section. The Thursday midday preview showed Eligible and the next transition at 17:00 UTC (guest timezone).
+- The initial warm restart did not restore SSH within the observation period. After stopping QEMU and cold-starting the same disk with a different virtual CPU, the edited windows appeared in LuCI. Both UCI file checksums matched. The original timeout's cause is unknown.
+- A temporary read-only rpcd session had scheduler UCI read access and was denied write access. The scheduler file appeared in sysupgrade -l. A firmware flash was not performed.
+- A separate guest reboot logged a clean filesystem shutdown and machine restart. QEMU was configured to exit at reset and the host relaunched the same disk. The new boot ID, both original checksums, the clock RPC and the routing table were verified.
+- After apk del and rpcd restart, both scheduler executables were absent, the modified preferences remained byte-identical, and MWAN3 remained running with the original configuration, rule order and IPv4 routes.
+- There is no prior scheduler release to upgrade from. Test upgrades when a second version exists. This was a single virtual WAN test, with no multi-link traffic validation.

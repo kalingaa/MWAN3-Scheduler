@@ -12,6 +12,6 @@
 
 - Render user-supplied table values as text and keep the editor available when the clock RPC fails.
 
-### Pending validation
+### Validation
 
-- Install, persist, reboot, upgrade and remove both packages on a disposable OpenWrt 25.12 system. No production routing enforcement is included.
+- Verified installation, real LuCI edits, read-only ACLs, persistence across a guest restart and removal on OpenWrt 25.12.7 x86-64. See [lab notes](docs/testing.md) for the initial warm restart timeout and follow-up checks. Upgrade testing awaits a subsequent release. No production routing enforcement is included.

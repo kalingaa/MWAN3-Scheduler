@@ -54,6 +54,6 @@ apk add --allow-untrusted /tmp/mwan3-scheduler-0.1.0-r1.apk /tmp/luci-app-mwan3-
 ubus call mwan3_scheduler clock
 ```
 
-Sign back into LuCI. Check rule order, saving and reopening an overnight window, disabling the schedule, and unchanged MWAN3 configuration. The tests use synthetic data and a mocked LuCI environment. Live LuCI integration still needs lab validation.
+Sign back into LuCI. Check rule order, saving and reopening an overnight window, disabling the schedule, and unchanged MWAN3 configuration. See the [OpenWrt 25.12.7 VM results](docs/testing.md#lab-results-for-010-r1) for live LuCI checks and limitations.
 
 Remove the preview with `apk del luci-app-mwan3-scheduler mwan3-scheduler`, then restart rpcd. Back up scheduler preferences first.
