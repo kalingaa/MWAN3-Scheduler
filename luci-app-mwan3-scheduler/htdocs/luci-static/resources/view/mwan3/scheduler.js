@@ -21,6 +21,8 @@ function button(title, action) {
 	return E('button', { type:'button', class:'btn cbi-button cbi-button-edit', click:action }, title);
 }
 
+// Stage changes in the modal until the user accepts every period.
+// Cancelling must leave both the row and the pending UCI transaction intact.
 function editor(row, refresh) {
 	const periods = E('div');
 	const error = E('p', { class:'alert-message warning', style:'display:none' });
@@ -70,13 +72,16 @@ function editor(row, refresh) {
 
 return view.extend({
 	load: function() {
-		return Promise.all([uci.load('mwan3'), uci.load(cfg), clock()]);
+		// Keep schedules editable if rpcd is temporarily unavailable.
+		return Promise.all([uci.load('mwan3'), uci.load(cfg), clock().catch(() => null)]);
 	},
 
 	render: function(data) {
 		let current = data[2];
 		const rules = uci.sections('mwan3', 'rule');
 		const saved = uci.sections(cfg, 'schedule');
+		// Iterate MWAN3's order. Scheduler sections can be absent or stale
+		// after a rename and must never create new MWAN3 rules.
 		const rows = this.rows = rules.map(rule => {
 			const name = rule['.name'];
 			const s = saved.find(item => item.rule === name);
@@ -116,12 +121,14 @@ return view.extend({
 				}
 				const summary = row.windows.map(value => {
 					const [d,a,b] = value.split('/');
-					return E('div', {}, Array.from(d, n => days[n - 1]).join(' ') + ' ' + a + '–' + b + (b < a ? ' (+1 day)' : ''));
+					return E('div', {}, [Array.from(d, n => days[n - 1]).join(' ') + ' ' + a + '–' + b + (b < a ? ' (+1 day)' : '')]);
 				});
 				const edit = row.locked ? 'Protected' : button('Edit', () => editor(row, refresh));
 				const cells = [row.name + (row.dirty ? ' *' : ''), row.rule.use_policy || '—', toggle,
 					summary.length ? summary : '—', state, next, edit];
-				body.appendChild(E('tr', { class:'tr' }, cells.map(v => E('td', { class:'td' }, v))));
+				// LuCI interprets bare strings as HTML. Array children are text or nodes.
+				body.appendChild(E('tr', { class:'tr' }, cells.map(v =>
+					E('td', { class:'td' }, Array.isArray(v) ? v : [v]))));
 			}
 		}
 		master.onchange = refresh;
@@ -145,6 +152,7 @@ return view.extend({
 	},
 
 	handleSave: function() {
+		// Save stages scheduler-only edits. LuCI owns the separate Apply step.
 		uci.set(cfg, 'global', 'preview', this.master.checked ? '1' : '0');
 		for (const row of this.rows) {
 			if (!row.dirty || row.locked) continue;
@@ -154,6 +162,8 @@ return view.extend({
 			uci.set(cfg, row.id, 'window', row.windows);
 		}
 		return uci.save().then(() => {
+			// rpcd assigns permanent IDs to new anonymous sections on save.
+			// Rebind them so the next edit updates the same schedule.
 			const saved = uci.sections(cfg, 'schedule');
 			for (const row of this.rows) {
 				const s = saved.find(item => item.rule === row.name);
