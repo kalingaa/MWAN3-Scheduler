@@ -1,0 +1,26 @@
+name: Scheduler checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  preview:
+    # Playwright 1.56.1 supplies browser dependencies for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # This repository uses 64-character SHA-256 Git object IDs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.cjs
+      - run: |
+          sh -n tools/build-apks.sh
+          sh -n mwan3-scheduler/root/usr/libexec/rpcd/mwan3_scheduler
+          mwan3-scheduler/root/usr/libexec/rpcd/mwan3_scheduler call clock | jq -e '.day >= 1 and .day <= 7 and (.time | length == 5)'
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          ./node_modules/.bin/playwright install --with-deps chromium
+          node tests/browser.cjs

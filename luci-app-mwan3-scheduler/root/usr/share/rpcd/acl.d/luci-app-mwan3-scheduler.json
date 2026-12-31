@@ -1,0 +1,10 @@
+{
+  "luci-app-mwan3-scheduler": {
+    "description": "Preview MWAN3 rules and manage schedules",
+    "read": {
+      "uci": ["mwan3", "mwan3_scheduler"],
+      "ubus": { "mwan3_scheduler": ["clock"] }
+    },
+    "write": { "uci": ["mwan3_scheduler"] }
+  }
+}
