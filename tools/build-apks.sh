@@ -24,7 +24,7 @@ for pkg in mwan3-scheduler luci-app-mwan3-scheduler; do
 	mkdir "$root"
 	cp -R "$pkg/root/." "$root/"
 	if [ "$pkg" = mwan3-scheduler ]; then
-		deps="mwan3 rpcd ipset iptables-nft ucode ucode-mod-uci ucode-mod-fs"
+		deps="mwan3 rpcd ipset iptables-nft ucode ucode-mod-uci ucode-mod-fs ucode-mod-ubus"
 	else
 		deps="luci-base luci-app-mwan3 mwan3-scheduler"
 		cp -R "$pkg/htdocs" "$root/www"

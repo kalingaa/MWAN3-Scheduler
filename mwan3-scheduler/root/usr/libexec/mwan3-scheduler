@@ -1,22 +1,24 @@
 #!/usr/bin/ucode
 // SPDX-License-Identifier: GPL-3.0-only
 import { cursor } from 'uci';
-import { popen, readfile, writefile } from 'fs';
+import { connect } from 'ubus';
+import { popen, readfile, writefile, unlink } from 'fs';
 
 // Evaluate the union in router wall time. Invalid input restores baseline.
 function skip(windows, now) {
-	if (type(windows) != 'array' || !length(windows) || now.year < 2025) return false;
+	if (type(windows) != 'array' || !length(windows) || now.year < 2025) return null;
+	let inside = false;
 	let today = now.wday || 7, yesterday = today == 1 ? 7 : today - 1;
 	let time = sprintf('%02d:%02d', now.hour, now.min);
 	for (let w in windows) {
-		if (!match(w, /^[1-7]+\/([01][0-9]|2[0-3]):[0-5][0-9]\/([01][0-9]|2[0-3]):[0-5][0-9]$/)) return false;
+		if (!match(w, /^[1-7]+\/([01][0-9]|2[0-3]):[0-5][0-9]\/([01][0-9]|2[0-3]):[0-5][0-9]$/)) return null;
 		let p = split(w, '/'), a = p[1], b = p[2];
 		let start = index(p[0], '' + today) >= 0;
-		if (a == b) return false;
+		if (a == b) return null;
 		if (a < b ? start && time >= a && time < b :
-		    (start && time >= a) || (index(p[0], '' + yesterday) >= 0 && time < b)) return false;
+		    (start && time >= a) || (index(p[0], '' + yesterday) >= 0 && time < b)) inside = true;
 	}
-	return true;
+	return !inside;
 }
 
 function run(cmd, data) {
@@ -32,6 +34,74 @@ let cfg = c.get_all('mwan3_scheduler') || {}, g = cfg.global || {};
 let allowed = g.preview == '1' && ARGV[0] != 'stop' && type(g.live_rule) == 'array' ? g.live_rule : [];
 let now = localtime(), wanted = {}, status = {};
 let rules = c.get_all('mwan3') || {};
+
+// Only address named netifd WANs. A scheduler entry alone cannot give
+// permission to disconnect a LAN, VPN, shared device or unrelated interface.
+function reconcileInterfaces() {
+	let bus = connect(), net = c.get_all('network') || {}, zone = {};
+	let plans = {}, links = {}, backup = {}, owned = {};
+	for (let k, z in (c.get_all('firewall') || {})) {
+		if (z['.type'] != 'zone' || z.name != 'wan') continue;
+		for (let n in (type(z.network) == 'array' ? z.network : split(z.network || '', ' '))) zone[n] = true;
+	}
+	for (let k, s in cfg) {
+		if (s['.type'] != 'wan_schedule' || !s.interface) continue;
+		plans[s.interface] = plans[s.interface] ? { enabled: '0' } : s;
+	}
+	for (let name, r in rules) {
+		if (r['.type'] != 'interface' || r['.anonymous'] || !match(name, /^[A-Za-z0-9_]+$/)) continue;
+		let key = 'wan:' + name, n = net[name];
+		status[key] = 'Protected';
+		if (!zone[name] || r.enabled != '1' || r.family == 'ipv6' || !n || !n.device ||
+		    n['.type'] != 'interface' || (n.proto != 'static' && n.proto != 'dhcp')) continue;
+		let link = bus.call('network.interface.' + name, 'status');
+		if (!link || link.device != n.device) continue;
+		let shared = false;
+		for (let other, d in net)
+			if (other != name && d['.type'] == 'interface' && (d.device == n.device || d.device == '@' + name)) shared = true;
+		let s = plans[name];
+		let active = !shared && ARGV[0] != 'stop' && g.wan_enabled == '1' &&
+			s && s.enabled == '1' && type(s.window) == 'array' && length(s.window);
+		let off = active && skip(s.window, now);
+		if (off == null) active = false;
+		// Never use a second WAN about to disconnect as the safety net.
+		if (!off && link.up && link.autostart && trim(readfile('/var/run/mwan3track/' + name + '/STATUS') || '') == 'online' &&
+		    trim(readfile('/var/run/mwan3/iface_state/' + name) || '') == 'online') backup[n.device] = true;
+		if (shared) continue;
+		let file = '/var/run/mwan3-scheduler/down-' + name;
+		links[name] = { link, active, off, file };
+		owned[name] = readfile(file) == n.device;
+	}
+	for (let name, entry in links) {
+		let link = entry.link, key = 'wan:' + name, file = entry.file;
+		let object = 'network.interface.' + name;
+		status[key] = link.up ? 'Connected' : (link.pending ? 'Connecting' : 'Down');
+		// On disable or stop, undo only our own disconnects. Never wake
+		// an untouched, manually stopped WAN just because it exists.
+		if (!entry.active && !owned[name]) continue;
+		if (entry.off) {
+			if (!link.autostart && !link.up && !link.pending) {
+				if (owned[name]) status[key] = 'Scheduled down';
+				continue;
+			}
+			if (!length(keys(backup))) { status[key] = 'Held · no backup'; continue; }
+			if (!writefile(file, link.device)) { status[key] = 'State error'; continue; }
+			bus.call(object, 'down');
+			if (bus.error()) { unlink(file); status[key] = 'Disconnect failed'; }
+			else status[key] = 'Disconnecting';
+		} else {
+			if (!link.up && !link.pending && !link.autostart) {
+				bus.call(object, 'up');
+				if (bus.error()) { status[key] = 'Connect failed'; continue; }
+				status[key] = 'Connecting';
+			}
+			if (owned[name]) unlink(file);
+		}
+	}
+}
+
+// Run before reading mwan3_rules: a missing chain must not prevent wakeup.
+reconcileInterfaces();
 
 // Reconstruct only the supported IPv4 host shape. Never execute config text.
 // Require one unambiguous source and one schedule, even across policy names.

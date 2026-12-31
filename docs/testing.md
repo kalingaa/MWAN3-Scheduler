@@ -6,6 +6,16 @@ The LuCI view reads named rules from mwan3 in UCI order and joins schedules by r
 
 The editor stages changes in memory. Save writes only mwan3_scheduler via LuCI's pending UCI transaction. Save & Apply uses LuCI's shared apply mechanism. Review unrelated pending changes first. Disabling a row retains its windows. New schedule sections receive permanent IDs after saving.
 
+## WAN control checks on OpenWrt 25.12.7 (0.3.0-r1)
+
+Use an isolated VM with LAN management and a separate tracked uplink. Test a dedicated static WAN on an empty bridge in the wan firewall zone. Never use a management link for this test.
+
+1. Save an inactive period with the WAN master off. Verify the interface stays up.
+2. Enable WAN scheduling. Check netifd status for up=false and autostart=false. Add a period containing the current time and verify both become true.
+3. Remove that period. After the scheduled disconnect, disable the WAN master. Confirm the worker reconnects the interface. Manually stop it and run the worker again. Confirm autostart stays false.
+4. With the test interface up again, simulate missing backup tracking in a disposable worker copy by pointing its tracker directory to an empty location. Verify Held and up=true.
+5. Check rule schedule isolation and persistence with the browser test. The VM exercised the actual netifd transitions and missing-tracker case. No physical port power control is involved.
+
 ## Live trial on OpenWrt 25.12.7 (0.2.0-r1)
 
 The procd worker compares exact iptables-nft specifications. Outside the window it replaces each selected jump in place with the same jump guarded by a negated source ipset lookup. A single noflush transaction deletes by specification and inserts at the previous position. Only changed rule counters reset. The worker never commits MWAN3 settings or clears connection marks. Keep other rule edits separate from transitions because a simultaneous reorder can invalidate positions.

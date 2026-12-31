@@ -4,6 +4,8 @@
 
 ### Added
 
+- 0.3.0 adds opt-in WAN connected hours, independent controls, netifd status and a check for another online WAN before disconnecting.
+
 - Experimental 0.2.0 live scheduling for opt-in IPv4 source rules, expiring exceptions and LuCI runtime reports.
 
 - Simulation-only LuCI scheduler with ordered MWAN3 discovery, protected fallback rules, weekday periods, overlapping and overnight windows, and next changes in router time.

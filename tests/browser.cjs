@@ -34,7 +34,7 @@ async function run() {
 			const uci = {
 				load: async () => {},
 				get: (c,s,k) => store[s][k],
-				sections: c => c === 'mwan3' ? rules : Object.values(store).filter(s => s.rule),
+				sections: (c,t) => c === 'mwan3' ? (t === 'rule' ? rules : [{'.name':'TestWAN',enabled:'1'}]) : Object.values(store).filter(s => t === 'schedule' ? s.rule : s.interface),
 				add(c) {
 					check(c);
 					const id = 'row' + Object.keys(store).length;
@@ -51,7 +51,7 @@ async function run() {
 			};
 			const base = {extend: o => o};
 			const engine = Function('baseclass', engineSource)(base);
-			const rpc = {declare: () => async () => ({day:1,time:'09:00',zone:'+0000',date:'2026-01-05'})};
+			const rpc = {declare: () => async () => ({day:1,time:'09:00',zone:'+0000',date:'2026-01-05',runtime:{'wan:TestWAN':'Down'}})};
 			window.mount = async () => {
 				window.view = Function('view','rpc','engine','uci','ui','E','poll',viewSource)(
 					base,rpc,engine,uci,ui,E,{add(){}});
@@ -60,7 +60,7 @@ async function run() {
 			return window.mount();
 		}, {rules,engineSource:source('mwan3_scheduler'),viewSource:source('view/mwan3/scheduler')});
 
-		const rows = page.locator('tbody tr');
+		const rows = page.locator('tbody').first().locator('tr');
 		assert.equal(await rows.count(),rules.length);
 		assert.ok(await page.evaluate(names => view.rows.every((r,i) => r.name === names[i]),
 			rules.map(r => r['.name'])));
@@ -81,6 +81,19 @@ async function run() {
 		await page.evaluate(async () => { await view.handleSave(); await mount(); });
 		assert.equal(await toggle.isChecked(),false);
 		assert.match(await row.innerText(),/09:00–00:00/);
+		const wan = page.getByLabel('Schedule WAN TestWAN');
+		const master = page.getByLabel('Enable WAN scheduling');
+		assert.equal(await master.isChecked(),false);
+		await wan.click();
+		await page.getByText('Use schedule',{exact:true}).click();
+		await page.evaluate(async () => { await view.handleSave(); await mount(); });
+		assert.equal(await wan.isChecked(),true);
+		assert.equal(await master.isChecked(),false);
+		await master.click();
+		await page.evaluate(async () => { await view.handleSave(); await mount(); });
+		assert.equal(await master.isChecked(),true);
+		assert.equal(await toggle.isChecked(),false);
+		assert.match(await page.locator('tbody').last().innerText(),/Connect/);
 		console.log('PASS: %d ordered rules, %d editable. Cancel, save, reopen and disable passed.',rules.length,await editable.count());
 	} finally { await browser.close(); }
 }

@@ -2,7 +2,7 @@
 
 OpenWrt 25.12 • LuCI • GPL-3.0-only
 
-**0.2.0 is an experimental build.** Schedules default to preview. Only explicitly listed rules can affect new traffic. Do not rely on the preview for access control or metered links.
+**0.3.0 is an experimental build.** Schedules default to preview. Rule and WAN scheduling have independent controls. WAN scheduling defaults to off. Do not rely on the preview for access control or metered links.
 
 [Development and releases](CONTRIBUTING.md) · [Change history](CHANGELOG.md) · [Testing and architecture](docs/testing.md) · [License](LICENSE)
 
@@ -16,6 +16,15 @@ Rules appear in MWAN3 order. Edit a named rule, select weekdays and enter 09:00 
 - The clock comes from the router, refreshed every 15 seconds. Next change shows the next weekly wall-clock boundary, without predicting DST adjustments.
 - Untick a schedule to retain its periods. Turning off the master switch restores ordinary matching for all live rows. Anonymous and catch-all rules are protected.
 - Schedules use rule names. Renamed or removed rules leave dormant entries. Reusing a name reuses its saved schedule.
+
+## Schedule WAN interfaces
+
+Open **WAN interfaces** below the rules table. Edit a WAN, choose its connected hours in router time, then select **Use schedule**. You can save periods while **Enable live WAN scheduling** is off. To enforce them, turn it on and use **Save & Apply**. Check the Runtime column after the next worker cycle.
+
+- A checked WAN follows its periods. During connected hours it can wake a manually stopped WAN. Outside them, netifd takes the logical interface down, interrupting sessions. This does not power off the modem. No network configuration is rewritten.
+- A disconnect requires a different device that is up, tracked online by MWAN3 and outside the set scheduled for disconnection. **Held · no backup** means the worker will retry. This safeguard cannot ensure a particular policy has a usable fallback, or recover a backup that fails later.
+- Turning off the WAN master or a row restores interfaces the worker disconnected. Other manually stopped interfaces stay down. Ownership is tracked in RAM. Stopping the service normally also restores owned links. If the worker fails while a WAN is down, use LuCI Network → Interfaces → Restart for that WAN to recover manually.
+- Only named, enabled IPv4 MWAN3 interfaces with dedicated static or DHCP devices in the wan firewall zone are supported. The worker checks direct device sharing and interface aliases. Verify device topology before scheduling. A boot or network reload can bring a WAN online before the worker runs. Allow for the 15-second polling interval and link setup time.
 
 ## Packages and data
 
@@ -49,7 +58,7 @@ The local builder uses the SDK's apk and fakeroot directly. It creates unsigned 
 Use a disposable OpenWrt 25.12 instance with working LuCI, rpcd, mwan3 and luci-app-mwan3. Copy both locally built packages into /tmp and verify their hashes against your build. Only for your own verified unsigned packages:
 
 ```sh
-apk add --allow-untrusted /tmp/mwan3-scheduler-0.2.0-r1.apk /tmp/luci-app-mwan3-scheduler-0.2.0-r1.apk
+apk add --allow-untrusted /tmp/mwan3-scheduler-0.3.0-r1.apk /tmp/luci-app-mwan3-scheduler-0.3.0-r1.apk
 /etc/init.d/rpcd restart
 ubus call mwan3_scheduler clock
 ```
@@ -68,7 +77,7 @@ uci commit mwan3_scheduler
 ubus call mwan3_scheduler clock
 ```
 
-Refresh LuCI. Runtime reports the worker's last decision. Eligible means normal matching. Skipping means new connections continue to later rules. Unsupported, Unmatched and No report require investigation. Other rows remain preview only. The master switch controls both modes. A rule name reused later inherits its opt-in, so remove it before repurposing a name.
+Refresh LuCI. Runtime reports the worker's last decision. Eligible means normal matching. Skipping means new connections continue to later rules. Unsupported, Unmatched and No report require investigation. Other rows remain preview only. The rule master controls rule enforcement and preview independently of the WAN switch. A rule name reused later inherits its opt-in, so remove it before repurposing a name.
 
 To revert, untick scheduling and Save & Apply, or stop and disable the worker before removing packages.
 

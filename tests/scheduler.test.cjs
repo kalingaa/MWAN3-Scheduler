@@ -36,8 +36,8 @@ test('protect fallback and restrict ACL', () => {
 test('LuCI lists rules in order and saves selected schedules only', async () => {
 	const writes=[];
 	const uci={
-		sections: c => c === 'mwan3' ? [{'.name':'Office',src_ip:'192.0.2.8'},{'.name':'All'}] : [],
-		get:()=> '1', add:()=> 's1', set:(...args)=>writes.push(args), save:async()=>{}
+		sections: (c,t) => t === "rule" && c === 'mwan3' ? [{'.name':'Office',src_ip:'192.0.2.8'},{'.name':'All'}] : [],
+		get:()=> undefined, add:()=> 's1', set:(...args)=>writes.push(args), save:async()=>{}
 	};
 	const E=()=>({appendChild(){},replaceChildren(){}});
 	const view=Function('view','rpc','uci','engine','E','poll','ui',js('view/mwan3/scheduler'))(
